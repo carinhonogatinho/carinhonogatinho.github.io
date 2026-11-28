@@ -9,7 +9,7 @@ const stage = $('#stage'), cv = $('#gl'), maoEl = $('#mao'), panel = $('#panel')
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, t) => a + (b - a) * t;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const V = (typeof window.__v === 'string') ? window.__v : '20261129a';
+const V = (typeof window.__v === 'string') ? window.__v : '20261129b';
 
 /* nós do rabo (centro, em px da foto): os 2 primeiros ficam sob a anca, o nó 2 é a raiz fixa */
 const TAIL_SRC = [[836.0,343.5],[862.4,349.8],[888.6,355.7],[915.0,361.4],[941.5,366.9],[967.9,372.0],[994.3,376.9],[1020.8,381.6],[1047.4,386.0],[1074.2,390.2],[1100.7,394.0],[1127.5,397.6],[1154.2,400.9],[1181.0,404.0]];
@@ -114,9 +114,9 @@ void main(){
   vec2 tu = clamp(pt / DIM, 0., 1.);
   float tm = ok > .5 ? texture2D(uMask, tu).r : 0.;
 
-  float oks; vec2 ps = tailMap(p * DIM - vec2(7., 11.), oks);
+  float oks; vec2 ps = tailMap(p * DIM - vec2(5., 8.), oks);
   float shd = oks > .5 ? texture2D(uMask, clamp(ps / DIM, 0., 1.)).r : 0.;
-  float shk = 1. - .26 * shd * (1. - tm);
+  float shk = 1. - .11 * shd * (1. - tm);
   vec3 cA = mix(texture2D(uPA, su).rgb * shk, texture2D(uA, tu).rgb, tm);
   vec3 col = cA;
   if (uMix > .001) {
