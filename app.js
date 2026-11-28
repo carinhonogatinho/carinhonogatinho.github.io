@@ -1,8 +1,7 @@
 (() => {
 'use strict';
 /* ====================== Constantes ====================== */
-const IW = 864, IH = 1152;                   // tamanho das fotos
-const SUBJ = { x0: 40, x1: 862, y0: 40, y1: 1062 };   // gato + rabo dentro da foto
+const IW = 1224, IH = 864;                   // tamanho das fotos
 const COATS = ['preto', 'rajado', 'branco', 'siames'];
 const FOOT = 22, TOPBAR = 54;
 const $ = (s) => document.querySelector(s);
@@ -10,12 +9,12 @@ const stage = $('#stage'), cv = $('#gl'), maoEl = $('#mao'), panel = $('#panel')
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
 const lerp = (a, b, t) => a + (b - a) * t;
 const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const V = (typeof window.__v === 'string') ? window.__v : '20261128b';
+const V = (typeof window.__v === 'string') ? window.__v : '20261129a';
 
-/* nós do rabo (centro, em px da foto) — rabo em "J": a raiz (nó 5) fica sob a anca */
-const TAIL_SRC = [[827.3,668],[790.7,709.9],[768.9,756.3],[745.6,798.7],[718.1,837],[685.3,869.4],[649.9,895.9],[614.1,917.1],[578.2,934.9],[543.2,953],[508.2,971.8],[471,989.4],[430.4,1005.6],[385.8,1021.4],[336.8,1039],[283.3,1060.3]];
-const TAIL_W = [48.5,55,60,57,55.5,57.5,65.5,74.5,78.5,78.5,77,75.5,76,76,73,68].map((w) => w * 0.74);
-const NT = TAIL_SRC.length, PIN = 5;
+/* nós do rabo (centro, em px da foto): os 2 primeiros ficam sob a anca, o nó 2 é a raiz fixa */
+const TAIL_SRC = [[836.0,343.5],[862.4,349.8],[888.6,355.7],[915.0,361.4],[941.5,366.9],[967.9,372.0],[994.3,376.9],[1020.8,381.6],[1047.4,386.0],[1074.2,390.2],[1100.7,394.0],[1127.5,397.6],[1154.2,400.9],[1181.0,404.0]];
+const TAIL_W = [24,28,32,36,35,34,34,33,32,31,29,26,22,16].map((w) => w * 1.35 + 4);
+const NT = TAIL_SRC.length, PIN = 2;
 
 /* ====================== WebGL ====================== */
 const gl = cv.getContext('webgl', { antialias: false, alpha: false, powerPreference: 'high-performance' }) || cv.getContext('experimental-webgl');
@@ -37,7 +36,7 @@ uniform vec2  uSrc[NT];
 uniform vec2  uBent[NT];
 uniform vec4  uBox;
 
-const vec2 DIM = vec2(864., 1152.);
+const vec2 DIM = vec2(1224., 864.);
 
 float hash(vec2 p){ p = fract(p*vec2(123.34,456.21)); p += dot(p,p+45.32); return fract(p.x*p.y); }
 float vnoise(vec2 p){
@@ -46,7 +45,7 @@ float vnoise(vec2 p){
 }
 vec2 mirrorUV(vec2 u){ return 1. - abs(1. - mod(u, 2.)); }
 float bodyMask(vec2 p){
-  vec2 d = (p - vec2(.50,.50)) / vec2(.40,.36);
+  vec2 d = (p - vec2(.50,.46)) / vec2(.38,.30);
   return 1. - smoothstep(.55, 1., dot(d,d));
 }
 vec2 warp(vec2 p){
@@ -56,16 +55,10 @@ vec2 warp(vec2 p){
   // barriguinha: aumenta/diminui o corpo ao redor da barriga (platô + queda suave)
   float v = uBelly;
   float a = (v > 0. ? v*.52 : v*.26) + uBreath;
-  vec2 c = vec2(.60,.58);
-  vec2 d = (p - c) / vec2(.34,.28);
+  vec2 c = vec2(.50,.52);
+  vec2 d = (p - c) / vec2(.207,.20);
   float w = 1. - smoothstep(.50, 1.25, length(d));
   p = c + (p - c) / (1. + a*w);
-  // olhos fechando
-  vec2 e1 = vec2(.241,.244), e2 = vec2(.328,.208);
-  vec2 q1 = p-e1, q2 = p-e2;
-  float w1 = exp(-(q1.x*q1.x/.0016 + q1.y*q1.y/.00028));
-  float w2 = exp(-(q2.x*q2.x/.0016 + q2.y*q2.y/.00028));
-  p.y += (q1.y * w1 + q2.y * w2) * uEyes * 1.0;
   return p;
 }
 // rabo dobrável: malha deformada ao longo da curva dobrada (px da foto -> px da foto original)
@@ -121,10 +114,13 @@ void main(){
   vec2 tu = clamp(pt / DIM, 0., 1.);
   float tm = ok > .5 ? texture2D(uMask, tu).r : 0.;
 
-  vec3 cA = mix(texture2D(uPA, su).rgb, texture2D(uA, tu).rgb, tm);
+  float oks; vec2 ps = tailMap(p * DIM - vec2(7., 11.), oks);
+  float shd = oks > .5 ? texture2D(uMask, clamp(ps / DIM, 0., 1.)).r : 0.;
+  float shk = 1. - .26 * shd * (1. - tm);
+  vec3 cA = mix(texture2D(uPA, su).rgb * shk, texture2D(uA, tu).rgb, tm);
   vec3 col = cA;
   if (uMix > .001) {
-    vec3 cB = mix(texture2D(uPB, su).rgb, texture2D(uB, tu).rgb, tm);
+    vec3 cB = mix(texture2D(uPB, su).rgb * shk, texture2D(uB, tu).rgb, tm);
     col = mix(cA, cB, uMix);
   }
 
@@ -185,7 +181,7 @@ COATS.forEach((c) => { coatTex[c] = loadTex(`img/${c}.jpg?v=${V}`); plateTex[c] 
 const maskTex = loadTex(`img/tail-mask.png?v=${V}`);
 
 /* campo de movimento do pelo */
-const GW = 108, GH = 144;
+const GW = 153, GH = 108;
 const fx = new Float32Array(GW * GH), fy = new Float32Array(GW * GH);
 const fbytes = new Uint8Array(GW * GH * 3);
 const flowTex = mkTex();
@@ -214,22 +210,23 @@ function layout() {
   panel.classList.toggle('side', side);
   let sx, sy, sw, sh;
   if (side) {
-    sh = Math.max(380, vh - FOOT - TOPBAR - 14); sw = Math.round(sh * 0.75);
-    const pw = 300, gap = 22, group = sw + gap + pw;
-    sx = Math.round((vw - group) / 2); sy = TOPBAR + Math.round((vh - FOOT - TOPBAR - 14 - sh) / 2) + 0;
+    const pw = 290, gap = 22, availH = vh - FOOT - TOPBAR - 14;
+    sw = Math.min(vw - pw - gap - 60, Math.round(availH * IW / IH)); sw = Math.max(520, sw); sh = Math.round(sw * IH / IW);
+    const group = sw + gap + pw;
+    sx = Math.round((vw - group) / 2); sy = TOPBAR + Math.max(0, Math.round((availH - sh) / 2));
     panel.style.cssText = `left:${sx + sw + gap}px;width:${pw}px;top:${sy + Math.round(sh / 2 - 100)}px;bottom:auto`;
     stage.classList.add('card'); stage.classList.remove('fade');
   } else {
     panel.style.cssText = `left:10px;right:10px;bottom:${FOOT + 4}px;top:auto;width:auto`;
     const ph = panel.offsetHeight;
     const availH = vh - TOPBAR - FOOT - ph - 12;
-    sw = Math.min(vw, Math.floor(availH * 0.75)); sh = Math.round(sw * 4 / 3);
+    sw = vw; sh = Math.round(sw * IH / IW);
+    if (sh > availH) { sh = Math.max(180, Math.floor(availH)); sw = Math.round(sh * IW / IH); }
     sx = Math.round((vw - sw) / 2); sy = TOPBAR + Math.max(0, Math.round((availH - sh) / 2));
     stage.classList.remove('card'); stage.classList.add('fade');
   }
   Object.assign(stage.style, { left: sx + 'px', top: sy + 'px', width: sw + 'px', height: sh + 'px' });
   L.W = sw; L.H = sh;
-  // a foto preenche o palco; centraliza o gato+rabo
   L.s = Math.max(sw / IW, sh / IH);
   L.iw = L.s * IW; L.ih = L.s * IH;
   L.ox = (sw - L.iw) / 2; L.oy = (sh - L.ih) / 2;
@@ -238,9 +235,9 @@ function layout() {
   dpr = Math.max(0.9, dpr * qLevel); L.dpr = dpr;
   cv.width = Math.round(L.W * dpr); cv.height = Math.round(L.H * dpr);
   gl.viewport(0, 0, cv.width, cv.height);
-  L.handW = clamp(L.iw * 0.22, 84, 150);
+  L.handW = clamp(L.iw * 0.15, 72, 140);
   maoEl.style.width = L.handW + 'px';
-  const ac = S.coatB; $('#bgblur').style.backgroundImage = `url(img/${ac}-p.jpg?v=${V})`;
+  const ac = S.coatB; $('#bgblur').style.backgroundImage = `url(img/bg.jpg?v=${V})`;
 }
 addEventListener('resize', layout);
 addEventListener('orientationchange', () => setTimeout(layout, 120));
@@ -250,9 +247,9 @@ const toImg = (x, y) => [(x - L.ox) / L.s, (y - L.oy) / L.s];                 //
 // mesma deformação da barriga do shader (saída -> foto)
 function bellyWarp(u, v) {
   const b = S.belly, a = (b > 0 ? b * .52 : b * .26) + S.breath;
-  const dx = (u - .60) / .34, dy = (v - .58) / .28;
+  const dx = (u - .50) / .207, dy = (v - .52) / .20;
   const w = 1 - sstep(.50, 1.25, Math.hypot(dx, dy));
-  return [.60 + (u - .60) / (1 + a * w), .58 + (v - .58) / (1 + a * w)];
+  return [.50 + (u - .50) / (1 + a * w), .52 + (v - .52) / (1 + a * w)];
 }
 function outToSrc(px, py) { const r = bellyWarp(px / IW, py / IH); return [r[0] * IW, r[1] * IH]; }
 function srcToOut(px, py) {   // inversão numérica
@@ -260,14 +257,16 @@ function srcToOut(px, py) {   // inversão numérica
   for (let i = 0; i < 4; i++) { const w = outToSrc(qx, qy); qx += px - w[0]; qy += py - w[1]; }
   return [qx, qy];
 }
-function onBody(px, py) {      // px da foto
-  const hx = (px - 215) / 150, hy = (py - 275) / 125;
-  if (hx * hx + hy * hy < 1) return true;
-  const ax = 330, ay = 420, bx = 575, by = 700;
+function onBody(px, py) {      // px da foto (1152x864)
+  const el = (cx, cy, rx, ry) => { const x = (px - cx) / rx, y = (py - cy) / ry; return x * x + y * y < 1; };
+  if (el(221, 425, 120, 100)) return true;                       // cabeça
+  const ax = 436, ay = 395, bx = 776, by = 400;                  // tronco
   const abx = bx - ax, aby = by - ay, t = clamp(((px - ax) * abx + (py - ay) * aby) / (abx * abx + aby * aby), 0, 1);
-  return Math.hypot(px - (ax + abx * t), py - (ay + aby * t)) < 195;
+  if (Math.hypot(px - (ax + abx * t), py - (ay + aby * t)) < 150) return true;
+  return el(426, 540, 85, 100) || el(866, 520, 80, 105) || el(556, 500, 150, 70);   // patas
 }
 
+const now0 = () => performance.now() / 1000;
 /* ====================== Rabo: simulação (corrente de molas) ====================== */
 const Tl = (() => {
   const P = TAIL_SRC.map((p) => [p[0], p[1]]), Q = TAIL_SRC.map((p) => [p[0], p[1]]);
@@ -275,11 +274,11 @@ const Tl = (() => {
   for (let i = 0; i < NT - 1; i++) { rest.push(Math.hypot(TAIL_SRC[i+1][0] - TAIL_SRC[i][0], TAIL_SRC[i+1][1] - TAIL_SRC[i][1])); total += rest[i]; }
   // distância ao longo da corrente até o pino -> rigidez
   const dPin = TAIL_SRC.map((_, i) => { let d = 0; const a = Math.min(i, PIN), b = Math.max(i, PIN); for (let k = a; k < b; k++) d += rest[k]; return d; });
-  const kS = dPin.map((d) => 0.0045 + 0.16 * Math.exp(-Math.pow(d / (total * 0.16), 2)));
+  const kS = dPin.map((d) => 0.016 + 0.16 * Math.exp(-Math.pow(d / (total * 0.16), 2)));
   const arr = new Float32Array(NT * 2), srcArr = new Float32Array(NT * 2);
   TAIL_SRC.forEach((p, i) => { srcArr[i*2] = p[0]; srcArr[i*2+1] = p[1]; });
   const restAng = TAIL_SRC.map((p) => TAIL_SRC.map((q) => Math.atan2(q[1] - p[1], q[0] - p[0])));
-  const T = { P, grab: false, ih: 0, hx: 0, hy: 0, pull: 0, arr, srcArr, box: [0, 0, 0, 0], time: 0, nextFlick: 3, energy: 0 };
+  const T = { P, grab: false, ih: 0, hx: 0, hy: 0, pull: 0, arr, srcArr, box: [0, 0, 0, 0], time: 0, nextFlick: now0() + 9, energy: 0 };
 
   T.nearest = (x, y) => {      // ponto mais próximo na curva dobrada -> {d, idx(float), w}
     let best = 1e9, bi = 0;
@@ -302,7 +301,7 @@ const Tl = (() => {
     }
   };
   T.step = (grabbing, hx, hy, strength, now) => {
-    const damp = 0.985;
+    const damp = 0.978;
     // balanço sutil de repouso + tremidinha do ronronar
     T.time += 1 / 60;
     for (let i = 0; i < NT; i++) {
@@ -310,7 +309,7 @@ const Tl = (() => {
       const vx = (P[i][0] - Q[i][0]) * damp, vy = (P[i][1] - Q[i][1]) * damp;
       Q[i][0] = P[i][0]; Q[i][1] = P[i][1];
       let ax = (TAIL_SRC[i][0] - P[i][0]) * kS[i], ay = (TAIL_SRC[i][1] - P[i][1]) * kS[i];
-      const wob = Math.min(1, dPin[i] / (total * 0.45)) * (0.012 + 0.03 * S.purr);
+      const wob = Math.min(1, dPin[i] / (total * 0.45)) * (0.006 + 0.012 * S.purr);
       const ph = T.time * 2.1 + i * 0.35 * (i > PIN ? 1 : -1);
       ax += Math.cos(ph) * wob * 0.7; ay += Math.sin(ph) * wob;
       P[i][0] += vx + ax; P[i][1] += vy + ay;
@@ -415,7 +414,7 @@ function onMove(x, y, now) {
   const wasOver = H.over;
   H.x = x; H.y = y; H.vis = true; H.t = now; H.over = cat; H.body = h.body; H.tail = h.tail;
   if (cat && !wasOver) H.contact = now;
-  if (h.tail && !(H.tailPrev)) Tl.flick(2.2);
+  if (h.tail && !(H.tailPrev)) Tl.flick(1.4);
   H.tailPrev = h.tail;
   if (moved && d > 0.2) {
     S.speed = S.speed * 0.6 + (d / dt * 1000) * 0.4;
@@ -467,7 +466,6 @@ function setCoat(c) {
   const shown = S.trans ? (S.mix > 0.5 ? S.coatB : S.coatA) : S.coatA;
   if (c === shown && !S.trans) return;
   S.coatA = shown; S.coatB = c; S.mix = 0; S.trans = c !== shown;
-  $('#bgblur').style.backgroundImage = `url(img/${c}-p.jpg?v=${V})`;
   Snd.blip();
 }
 const bellyEl = $('#belly');
@@ -476,7 +474,7 @@ bellyEl.addEventListener('input', () => { S.bellyTarget = bellyFromSlider(bellyE
 bellyEl.addEventListener('pointerdown', () => Snd.start());
 $('#btnMusic').addEventListener('click', (e) => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', on); Snd.start(); Snd.setMusic(on); });
 $('#btnSfx').addEventListener('click', (e) => { const on = e.currentTarget.getAttribute('aria-pressed') !== 'true'; e.currentTarget.setAttribute('aria-pressed', on); Snd.start(); Snd.setSfx(on); });
-$('#startBtn').addEventListener('click', () => { Snd.start(); $('#start').classList.add('gone'); });
+$('#startBtn').addEventListener('click', () => { Snd.start(); $('#start').classList.add('gone'); setTimeout(() => $('#hint').classList.add('hide'), 9000); });
 $('#start').addEventListener('pointerdown', () => Snd.start());
 $('#handle').addEventListener('click', () => {
   const closed = panel.classList.toggle('closed');
@@ -493,43 +491,40 @@ function heart(x, y) {
 }
 
 /* ====================== A mão (animada) ====================== */
-const hw = maoEl.querySelector('.hw'), fing = [...maoEl.querySelectorAll('.fg')];
-const Hand = { x: 0, y: 0, vx: 0, vy: 0, rot: 0, rv: 0, press: 0, pv: 0, sk: 0, phase: 0, move: 0, init: false, lift: 1, lv: 0 };
+const fing = [...maoEl.querySelectorAll('.fg')];
+const Hand = { x: 0, y: 0, vx: 0, vy: 0, rot: 0, press: 0, pet: 0, phase: 0, grip: 0, init: false };
+// mão suave: segue o ponteiro com amortecimento forte (sem mola, sem overshoot), nada de tremer
 function updateHand(f, now, dtS) {
   const H = S.hand;
-  if (!(H.vis && H.x > -900)) { maoEl.classList.remove('show'); Hand.init = false; return; }
+  if (!(H.vis && H.x > -900)) { maoEl.classList.remove('show'); Hand.init = false; Hand.pet = 0; return; }
   if (!Hand.init) { Hand.x = H.x; Hand.y = H.y; Hand.vx = Hand.vy = 0; Hand.init = true; }
-  // segue o ponteiro com atraso e inércia (mola)
-  const k = 0.17, dmp = 0.74;
-  for (let s = 0; s < Math.max(1, Math.round(f)); s++) {
-    Hand.vx = Hand.vx * dmp + (H.x - Hand.x) * k; Hand.vy = Hand.vy * dmp + (H.y - Hand.y) * k;
-    Hand.x += Hand.vx; Hand.y += Hand.vy;
-  }
-  const spd = Math.hypot(Hand.vx, Hand.vy) * 60;                  // px/s da mão
-  Hand.move += (clamp(spd / 500, 0, 1) - Hand.move) * 0.15 * f;
-  Hand.phase += Math.hypot(Hand.vx, Hand.vy) * 0.075 * f;          // fase ligada à distância percorrida
-  // inclinação: acompanha a direção horizontal do movimento (mola com sobra)
-  const rotT = clamp(Hand.vx * 2.4, -32, 32) + (H.over ? Math.sin(Hand.phase * 0.5) * 3 * Hand.move : 0);
-  Hand.rv = Hand.rv * 0.8 + (rotT - Hand.rot) * 0.12; Hand.rot += Hand.rv * f;
-  // "pressionar" ao encostar: amassa e quebra (mola com overshoot)
-  const pT = (H.over ? 1 : 0) + (H.down ? 0.25 : 0);
-  Hand.pv = Hand.pv * 0.78 + (pT - Hand.press) * 0.22; Hand.press += Hand.pv * f;
-  // inclinação do tipo "puxando": skew com a velocidade vertical
-  const skT = clamp(-Hand.vy * 0.5, -9, 9) ;
-  Hand.sk += (skT - Hand.sk) * 0.2 * f;
-  const pr = clamp(Hand.press, -0.3, 1.4);
+  const k = 1 - Math.exp(-dtS * 9);                    // seguir (heavy damping)
+  const nx = Hand.x + (H.x - Hand.x) * k, ny = Hand.y + (H.y - Hand.y) * k;
+  const kv = 1 - Math.exp(-dtS * 6);
+  Hand.vx += ((nx - Hand.x) / Math.max(dtS, 1e-3) - Hand.vx) * kv; Hand.vy += ((ny - Hand.y) / Math.max(dtS, 1e-3) - Hand.vy) * kv;
+  Hand.x = nx; Hand.y = ny;
+  // inclinação leve acompanhando a direção, bem suavizada
+  const rotT = clamp(Hand.vx * 0.022, -9, 9);
+  Hand.rot += (rotT - Hand.rot) * (1 - Math.exp(-dtS * 3.2));
+  // encosta no gato: afunda devagar (sem quicar)
+  const pT = H.over ? 1 : 0;
+  Hand.press += (pT - Hand.press) * (1 - Math.exp(-dtS * 4.5));
+  // fazendo carinho de verdade? (tocando e mexendo)
+  const stroking = H.over && (now - S.lastEv < 450) && S.speed > 20 ? 1 : 0;
+  Hand.pet += (stroking - Hand.pet) * (1 - Math.exp(-dtS * 2.2));
+  Hand.phase += dtS * (Math.PI * 2 / 2.8) * (0.25 + 0.75 * Hand.pet);   // ~2,8 s por abrir/fechar
+  const open = 0.5 - 0.5 * Math.cos(Hand.phase);        // 0 fechado .. 1 aberto
+  Hand.grip += ((Tl.grab ? 1 : 0) - Hand.grip) * (1 - Math.exp(-dtS * 5));
   const w = L.handW, h = w * 743 / 240;
-  const sx = 1 + 0.06 * pr, sy = 1 - 0.085 * pr + Math.sin(Hand.phase) * 0.012 * Hand.move * pr;
-  const base = H.over ? 0.96 : 1.1;
-  const dy = H.over ? Math.sin(Hand.phase * 1.0) * 2.2 * Hand.move : 0;
-  maoEl.style.transform = `translate(${(Hand.x - w * 0.5).toFixed(1)}px,${(Hand.y - h * 0.40 + dy).toFixed(1)}px) rotate(${Hand.rot.toFixed(2)}deg) scale(${(base * sx).toFixed(3)},${(base * sy).toFixed(3)}) skewX(${Hand.sk.toFixed(2)}deg)`;
+  const pr = Hand.press;
+  const sc = 1.06 - 0.10 * pr;
+  maoEl.style.transform = `translate(${(Hand.x - w * 0.5 + w * 0.42 * Hand.grip).toFixed(2)}px,${(Hand.y - h * 0.40 + h * 0.06 * Hand.grip).toFixed(2)}px) rotate(${(Hand.rot - 7 * Hand.grip).toFixed(2)}deg) scale(${sc.toFixed(3)},${(sc * (1 - 0.03 * pr)).toFixed(3)})`;
   maoEl.style.filter = H.over ? 'drop-shadow(0 4px 4px rgba(30,18,10,.45))' : 'drop-shadow(0 14px 10px rgba(30,18,10,.28))';
-  // dedos: abrem, dobram e "ondulam" enquanto faz carinho
+  const amt = 0.25 + 0.75 * Hand.pet;
   fing.forEach((el, i) => {
     const c = i - 1.5;
-    const wave = Math.sin(Hand.phase * 1.15 + i * 0.9) * (H.over ? 1 : 0.25) * (0.25 + Hand.move);
-    const rot = c * (1.2 + 3.2 * clamp(pr, 0, 1.2)) + wave * 5 + Hand.sk * 0.25;
-    const scY = 1 - 0.11 * clamp(pr, 0, 1.2) - 0.05 * Math.max(0, wave);
+    const rot = c * (1.4 + 6.5 * open * amt) * (0.6 + 0.4 * pr);
+    const scY = 1 - 0.05 * (1 - open) * amt - 0.04 * pr;
     el.style.transform = `rotate(${rot.toFixed(2)}deg) scaleY(${scY.toFixed(3)})`;
   });
   maoEl.classList.add('show');
@@ -580,16 +575,20 @@ function frame(now) {
   let grabbing = false, hx = 0, hy = 0, strength = 0;
   if (H.vis && H.x > -900) {
     const h = hit(H.x, H.y);
-    if (!Tl.grab && h.tail) { Tl.grab = true; Tl.ih = h.tn.idx; }
+    if (!Tl.grab && h.tail && H.down) { Tl.grab = true; Tl.ih = h.tn.idx; }   // segura o rabo (dedo/botão pressionado)
+    if (Tl.grab && !H.down) Tl.grab = false;
     if (Tl.grab) {
-      if (h.tn.d < h.tn.w * 2.0) { Tl.ih = lerp(Tl.ih, h.tn.idx, 0.5); grabbing = true; } else Tl.grab = false;
+      grabbing = true;
       const [ox, oy] = toImg(H.x, H.y); const sp = outToSrc(ox, oy); hx = sp[0]; hy = sp[1];
-      strength = 0.09 + 0.26 * clamp(S.speed / 350, 0, 1) + (H.down ? 0.08 : 0);
+      strength = 0.16 + 0.24 * clamp(S.speed / 350, 0, 1);
     }
   } else Tl.grab = false;
+  if (Tl.wasGrab && !grabbing) { Tl.fq = [[now + 120, 3.4], [now + 650, 2.4], [now + 1150, 1.6], [now + 1700, 1.0]]; Tl.nextFlick = now / 1000 + 5; }
+  Tl.wasGrab = grabbing;
+  if (Tl.fq && Tl.fq.length && now >= Tl.fq[0][0]) { const q = Tl.fq.shift(); Tl.flick(q[1] * (q[1] > 2 && Tl.fq.length % 2 ? -1 : 1)); }
   Tl.pull += ((grabbing ? 1 : 0) - Tl.pull) * 0.2;
-  if (now / 1000 > Tl.nextFlick) { Tl.nextFlick = now / 1000 + 4 + Math.random() * 6; if (!grabbing) Tl.flick(1.2 + Math.random() * 1.2); }
-  if (S.purr > 0.5 && Math.random() < 0.004 * f) Tl.flick(0.7);
+  if (now / 1000 > Tl.nextFlick) { Tl.nextFlick = now / 1000 + 4 + Math.random() * 6; if (!grabbing) Tl.flick(0.6 + Math.random() * 0.7); }
+  if (S.purr > 0.5 && Math.random() < 0.004 * f) Tl.flick(0.35);
   const steps = Math.min(3, Math.max(1, Math.round(f)));
   for (let s = 0; s < steps; s++) Tl.step(grabbing, hx, hy, strength, now);
 
